@@ -18,6 +18,9 @@ import sys
 import time
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import count_chars  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENGINE = os.environ.get("AIVIS_ENGINE", "http://localhost:10101")
 MODEL = os.environ.get("FUKABORI_MODEL", "opus")
@@ -95,10 +98,11 @@ def generate(ep, number):
 
 def expand(ep, chars):
     prompt = (f"`episodes/{ep}/` の台本が {chars} 字で、目標の {TARGET_CHARS}〜16000 字に足りません。"
-              f"`docs/format.md` を守り、話の流れと各章の核心を保ったまま、足りない分を加筆してください。"
+              f"`docs/format.md` を守り（特に「話し言葉のルール」）、話の流れと各章の核心を保ったまま、足りない分を加筆してください。"
               f"薄い章に、たとえ話・ユウが自分で考える場面・歴史・落とし穴を足すのが目安です。"
               f"新しい発言は既存の script_*.txt に差し込み、ファイルを増やさないこと。"
               f"字数は `python3 scripts/count_chars.py episodes/{ep}` で確かめられます。"
+              f"新しく英字の語を使ったら `config/readings.json` に読みを足すこと。"
               f"新しく入れる事実（年・数字・人名）は WebSearch / WebFetch で確かめ、出典を足したら notes.md にも追記。"
               f"音声は呼び出し側が作り直す。git の操作はしない。最後に加筆後の字数を1行で報告。")
     run_claude(ep, prompt, f"加筆（{chars}字）")
@@ -127,6 +131,9 @@ def validate(ep_dir):
     with open(os.path.join(ROOT, "config", "readings.json"), encoding="utf-8") as f:
         json.load(f)
     log(f"書式OK: {len(files)}ファイル {chars}字")
+    missing = count_chars.missing_readings(ep_dir)
+    if missing:
+        log("注意: 読みが未登録の英字（そのまま合成する）: " + ", ".join(sorted(missing)))
     return chars
 
 

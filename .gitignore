@@ -1,5 +1,6 @@
 work/
 *.wav
+!config/voices/*.wav
 *.mp3
 __pycache__/
 .DS_Store

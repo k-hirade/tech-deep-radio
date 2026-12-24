@@ -280,7 +280,7 @@ def build_index(cfg, eps, md_to_html, duration):
 <main>
 {chr(10).join(blocks)}
 </main>
-<footer>{e(cfg["description"])}<br>音声合成: AivisSpeech ・ <a href="{base}/feed.xml">RSS</a></footer>
+<footer>{e(cfg["description"])}<br>音声合成: Qwen3-TTS ・ <a href="{base}/feed.xml">RSS</a></footer>
 </div>
 <div class="bar" id="bar" role="region" aria-label="プレーヤー"><div class="in">
   <div class="title" id="bar-title"></div>

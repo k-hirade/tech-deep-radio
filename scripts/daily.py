@@ -147,6 +147,68 @@ def wait_engine(seconds=300):
     sys.exit("AivisSpeech Engine に繋がらない（systemctl --user status aivisspeech）")
 
 
+QWEN_PYTHON = os.environ.get("QWEN_PYTHON", os.path.expanduser("~/opt/qwen3-tts/.venv/bin/python"))
+TTS = os.environ.get("FUKABORI_TTS", "qwen")  # qwen / aivis
+QWEN_TIMEOUT = 90 * 60  # これを超えたら AivisSpeech で作り直す（実行全体の上限は4時間）
+CREDITS = {
+    "qwen": "## クレジット\n- 音声合成: Qwen3-TTS（Alibaba Qwen / Apache-2.0）\n"
+            "- タカミ・ユウの声: Qwen3-TTS の VoiceDesign で作った声\n",
+    "aivis": "## クレジット\n- 音声合成: AivisSpeech\n- 解説（タカミ）: 阿井田 茂（CV：古山キリヲ）\n"
+             "- 聞き手（ユウ）: M2（Style-Bert-VITS2 付属モデル / CC BY-SA 4.0）\n",
+}
+
+
+def set_credits(ep_dir, engine):
+    """notes.md のクレジット欄を、実際に使った音声合成に合わせて書き換える。"""
+    path = os.path.join(ep_dir, "notes.md")
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    m = re.search(r"^## クレジット.*?(?=^## |\Z)", text, flags=re.M | re.S)
+    block = CREDITS[engine]
+    text = text[:m.start()] + block + ("\n" + text[m.end():] if text[m.end():].strip() else "") if m \
+        else text.rstrip("\n") + "\n\n" + block
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+def systemctl(*args):
+    return subprocess.run(["systemctl", "--user", *args], check=False, capture_output=True, text=True)
+
+
+def synthesize(ep_dir):
+    """Qwen3-TTS で合成する。失敗したら AivisSpeech で作り直す（その日の回は必ず出す）。"""
+    if TTS == "qwen" and os.path.exists(QWEN_PYTHON):
+        # GPU のメモリ（8GB）を空けるため、合成のあいだ AivisSpeech Engine を止める
+        was_active = systemctl("is-active", "aivisspeech").stdout.strip() == "active"
+        if was_active:
+            systemctl("stop", "aivisspeech")
+        log("音声合成（Qwen3-TTS）")
+        try:
+            try:
+                r = subprocess.run([QWEN_PYTHON, os.path.join(ROOT, "scripts", "synthesize_qwen.py"), ep_dir],
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                   timeout=QWEN_TIMEOUT)
+            except subprocess.TimeoutExpired as e:
+                out = e.stdout.decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
+                r = subprocess.CompletedProcess(e.cmd, "timeout", out)
+            noise = ("sox", "SoX", "path variables", "proceed here", "sourceforge", "flash-attn",
+                     "pad_token_id", "****")
+            for line in r.stdout.splitlines():
+                if line.strip() and not any(n in line for n in noise):
+                    print(line, flush=True)
+        finally:
+            if was_active:
+                systemctl("start", "aivisspeech")
+        if r.returncode == 0:
+            set_credits(ep_dir, "qwen")
+            return
+        log(f"Qwen3-TTS が失敗（exit={r.returncode}、上限 {QWEN_TIMEOUT // 60} 分）。AivisSpeech で作り直す")
+    wait_engine()
+    log("音声合成（AivisSpeech）")
+    subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "synthesize.py"), ep_dir], check=True)
+    set_credits(ep_dir, "aivis")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--date", dest="ep", default=datetime.date.today().isoformat(),
@@ -178,9 +240,7 @@ def main():
         expand(ep, chars)
     validate(ep_dir)
 
-    wait_engine()
-    log("音声合成")
-    subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "synthesize.py"), ep_dir], check=True)
+    synthesize(ep_dir)
 
     verb = "Update" if git("ls-files", f"episodes/{ep}").stdout.strip() else "Add"
     git("add", f"episodes/{ep}", "config/readings.json")

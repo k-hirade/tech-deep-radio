@@ -6,7 +6,7 @@
 
 ## 構成（予定）
 1. 05:00 Claude Code のルーティン: トピック選定 → 調査 → 台本（`episodes/<日付>/script_*.txt`）と概要欄（`notes.md`）を作ってコミット
-2. WSL の GPU で Qwen3-TTS による音声合成 → mp3（失敗したときは AivisSpeech で作り直す）
+2. WSL の GPU で Irodori-TTS による音声合成 → mp3（失敗したときは AivisSpeech で作り直す）
 3. Cloudflare R2（`podcast.hiradekeishi.com`）に mp3 と RSS を公開
 4. スマホのポッドキャストアプリで RSS を購読し、自動ダウンロードしてオフラインで聴く
 
@@ -20,16 +20,17 @@ python3 scripts/synthesize.py episodes/2026-11-21
 ```
 英単語の読み方は `config/readings.json` に足していく。
 
-## 音声合成（Qwen3-TTS）
-2026-12-25 の回から、AivisSpeech ではなく Qwen3-TTS（1.7B、Apache-2.0）で合成する。
+## 音声合成（Irodori-TTS v5 Small）
+2026-12-28 の回から、[Irodori-TTS v5 Small](https://huggingface.co/Aratako/Irodori-TTS-v5-Small)（MIT）で合成する。
 
-- 環境: `~/opt/qwen3-tts/.venv`（torch 2.10 + CUDA 12.8、`qwen-tts`）。モデルは初回に Hugging Face から取得（`~/.cache/huggingface`）
-- 声: `config/voices/T.wav`・`Y.wav` が2人の参照音声。`scripts/make_voices.py` が VoiceDesign で説明文から作り、声の高さを測って、2人の高さがはっきり違うものを選んで固定した（`voices.json` に説明文・seed・高さ）。作り直すと以後の回の声が変わる
-- `scripts/synthesize_qwen.py`: 参照音声をまねて1発言ずつ読む（同じ話者を1発言ずつ生成。まとめて作ると 8GB の GPU が満杯になって遅くなる）。発言の間は少し揺らす。合成済みの発言は `work/q_*.wav` にキャッシュ
-- `daily.py` は合成のあいだ AivisSpeech Engine を止めて GPU のメモリを空け、終わったら起動し直す。Qwen3-TTS が失敗するか90分を超えたら AivisSpeech で作り直し、notes.md のクレジットも合わせて書き換える。`FUKABORI_TTS=aivis` で AivisSpeech に戻せる
+- 環境: `~/opt/irodori-tts`（公式リポジトリを clone して `uv sync --extra cu128`）。モデルは `~/.cache/huggingface`
+- 声: `config/voices/irodori/T.wav`・`Y.wav` が2人の参照音声。`scripts/make_voices_irodori.py` が Voice caption（声の説明文）から候補を作り、高さなどを測って選んだ。候補は `work/voices-irodori/` に残り、`--pick T=1 Y=2` のように番号で選び直せる（以後の回の声が変わる）
+- `scripts/synthesize_irodori.py`: 参照音声をまねて、1発言ずつ読む（CUDA graph は、発言の長さが変わるたびに準備し直して遅くなるので切っている）。発言の間は少し揺らす。合成済みの発言は `work/i_*.wav` にキャッシュ
+- `daily.py` は合成のあいだ AivisSpeech Engine を止めて GPU のメモリを空け、終わったら起動し直す。失敗するか120分を超えたら AivisSpeech で作り直し、notes.md のクレジットも合わせて書き換える
+- `FUKABORI_TTS=aivis` で AivisSpeech、`FUKABORI_TTS=qwen` で Qwen3-TTS（2026-12-25〜27 の回で使った。`scripts/synthesize_qwen.py`、声は `config/voices/`）に切り替えられる
 
 ```bash
-~/opt/qwen3-tts/.venv/bin/python scripts/synthesize_qwen.py episodes/2026-12-25   # 手で1回分を合成
+~/opt/irodori-tts/.venv/bin/python scripts/synthesize_irodori.py episodes/2026-12-28   # 手で1回分を合成
 ```
 
 ## WSL での毎朝の自動実行
@@ -67,6 +68,10 @@ journalctl --user -u aivisspeech -f                    # エンジンのログ
 - 解説: 阿井田 茂（Calm）CV：古山キリヲ / ACML 1.0
 - 聞き手: M2（Style-Bert-VITS2 付属の男性モデル）/ CC BY-SA 4.0
 - 音声合成: AivisSpeech
-2026-12-25 からの回（Qwen3-TTS）:
+2026-12-28 からの回（Irodori-TTS）:
+- 音声合成: Irodori-TTS v5 Small（Aratako / MIT）
+- タカミ・ユウの声: Irodori-TTS の Voice caption で作った声
+
+2026-12-25〜27 の回（Qwen3-TTS）:
 - 音声合成: Qwen3-TTS（Alibaba Qwen / Apache-2.0）
 - タカミ・ユウの声: Qwen3-TTS の VoiceDesign で作った声

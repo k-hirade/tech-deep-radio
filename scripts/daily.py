@@ -147,10 +147,16 @@ def wait_engine(seconds=300):
     sys.exit("AivisSpeech Engine に繋がらない（systemctl --user status aivisspeech）")
 
 
-QWEN_PYTHON = os.environ.get("QWEN_PYTHON", os.path.expanduser("~/opt/qwen3-tts/.venv/bin/python"))
-TTS = os.environ.get("FUKABORI_TTS", "qwen")  # qwen / aivis
-QWEN_TIMEOUT = 90 * 60  # これを超えたら AivisSpeech で作り直す（実行全体の上限は4時間）
+TTS = os.environ.get("FUKABORI_TTS", "irodori")  # irodori / qwen / aivis
+# AivisSpeech 以外の音声合成: 表示名、専用の Python、スクリプト
+ENGINES = {
+    "irodori": ("Irodori-TTS", os.path.expanduser("~/opt/irodori-tts/.venv/bin/python"), "synthesize_irodori.py"),
+    "qwen": ("Qwen3-TTS", os.path.expanduser("~/opt/qwen3-tts/.venv/bin/python"), "synthesize_qwen.py"),
+}
+TTS_TIMEOUT = 120 * 60  # これを超えたら AivisSpeech で作り直す（実行全体の上限は4時間）
 CREDITS = {
+    "irodori": "## クレジット\n- 音声合成: Irodori-TTS v5 Small（Aratako / MIT）\n"
+               "- タカミ・ユウの声: Irodori-TTS の Voice caption で作った声\n",
     "qwen": "## クレジット\n- 音声合成: Qwen3-TTS（Alibaba Qwen / Apache-2.0）\n"
             "- タカミ・ユウの声: Qwen3-TTS の VoiceDesign で作った声\n",
     "aivis": "## クレジット\n- 音声合成: AivisSpeech\n- 解説（タカミ）: 阿井田 茂（CV：古山キリヲ）\n"
@@ -176,33 +182,36 @@ def systemctl(*args):
 
 
 def synthesize(ep_dir):
-    """Qwen3-TTS で合成する。失敗したら AivisSpeech で作り直す（その日の回は必ず出す）。"""
-    if TTS == "qwen" and os.path.exists(QWEN_PYTHON):
+    """TTS で選んだ音声合成を使う。失敗したら AivisSpeech で作り直す（その日の回は必ず出す）。"""
+    if TTS in ENGINES:
+        name, python, script = ENGINES[TTS]
         # GPU のメモリ（8GB）を空けるため、合成のあいだ AivisSpeech Engine を止める
         was_active = systemctl("is-active", "aivisspeech").stdout.strip() == "active"
         if was_active:
             systemctl("stop", "aivisspeech")
-        log("音声合成（Qwen3-TTS）")
+        log(f"音声合成（{name}）")
         try:
-            try:
-                r = subprocess.run([QWEN_PYTHON, os.path.join(ROOT, "scripts", "synthesize_qwen.py"), ep_dir],
-                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                                   timeout=QWEN_TIMEOUT)
-            except subprocess.TimeoutExpired as e:
-                out = e.stdout.decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
-                r = subprocess.CompletedProcess(e.cmd, "timeout", out)
-            noise = ("sox", "SoX", "path variables", "proceed here", "sourceforge", "flash-attn",
-                     "pad_token_id", "****")
-            for line in r.stdout.splitlines():
-                if line.strip() and not any(n in line for n in noise):
-                    print(line, flush=True)
+            r = subprocess.run([python, os.path.join(ROOT, "scripts", script), ep_dir],
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=TTS_TIMEOUT)
+            code, out = r.returncode, r.stdout
+        except subprocess.TimeoutExpired as e:
+            code, out = "timeout", e.stdout or ""
+            if isinstance(out, bytes):
+                out = out.decode(errors="replace")
+        except OSError as e:  # 専用の Python がない など
+            code, out = "起動できない", str(e)
         finally:
             if was_active:
                 systemctl("start", "aivisspeech")
-        if r.returncode == 0:
-            set_credits(ep_dir, "qwen")
+        noise = ("sox", "SoX", "path variables", "proceed here", "sourceforge", "flash-attn", "pad_token_id",
+                 "****", "Reducing the sampling rate", "default SDR")
+        for line in out.splitlines():
+            if line.strip() and not any(n in line for n in noise):
+                print(line, flush=True)
+        if code == 0:
+            set_credits(ep_dir, TTS)
             return
-        log(f"Qwen3-TTS が失敗（exit={r.returncode}、上限 {QWEN_TIMEOUT // 60} 分）。AivisSpeech で作り直す")
+        log(f"{name} が失敗（exit={code}、上限 {TTS_TIMEOUT // 60} 分）。AivisSpeech で作り直す")
     wait_engine()
     log("音声合成（AivisSpeech）")
     subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "synthesize.py"), ep_dir], check=True)

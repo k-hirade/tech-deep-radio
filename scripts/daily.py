@@ -185,10 +185,8 @@ def synthesize(ep_dir):
     """TTS で選んだ音声合成を使う。失敗したら AivisSpeech で作り直す（その日の回は必ず出す）。"""
     if TTS in ENGINES:
         name, python, script = ENGINES[TTS]
-        # GPU のメモリ（8GB）を空けるため、合成のあいだ AivisSpeech Engine を止める
-        was_active = systemctl("is-active", "aivisspeech").stdout.strip() == "active"
-        if was_active:
-            systemctl("stop", "aivisspeech")
+        # GPU のメモリ（8GB）を空けるため、AivisSpeech Engine が動いていれば止める（予備なので、ふだんは止めたまま）
+        systemctl("stop", "aivisspeech")
         log(f"音声合成（{name}）")
         try:
             r = subprocess.run([python, os.path.join(ROOT, "scripts", script), ep_dir],
@@ -200,9 +198,6 @@ def synthesize(ep_dir):
                 out = out.decode(errors="replace")
         except OSError as e:  # 専用の Python がない など
             code, out = "起動できない", str(e)
-        finally:
-            if was_active:
-                systemctl("start", "aivisspeech")
         noise = ("sox", "SoX", "path variables", "proceed here", "sourceforge", "flash-attn", "pad_token_id",
                  "****", "Reducing the sampling rate", "default SDR")
         for line in out.splitlines():
@@ -212,9 +207,14 @@ def synthesize(ep_dir):
             set_credits(ep_dir, TTS)
             return
         log(f"{name} が失敗（exit={code}、上限 {TTS_TIMEOUT // 60} 分）。AivisSpeech で作り直す")
-    wait_engine()
-    log("音声合成（AivisSpeech）")
-    subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "synthesize.py"), ep_dir], check=True)
+    # エンジンは使うときだけ起動し、終わったら止める
+    systemctl("start", "aivisspeech")
+    try:
+        wait_engine()
+        log("音声合成（AivisSpeech）")
+        subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "synthesize.py"), ep_dir], check=True)
+    finally:
+        systemctl("stop", "aivisspeech")
     set_credits(ep_dir, "aivis")
 
 

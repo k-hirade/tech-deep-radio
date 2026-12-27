@@ -26,7 +26,7 @@ python3 scripts/synthesize.py episodes/2026-11-21
 - 環境: `~/opt/irodori-tts`（公式リポジトリを clone して `uv sync --extra cu128`）。モデルは `~/.cache/huggingface`
 - 声: `config/voices/irodori/T.wav`・`Y.wav` が2人の参照音声。`scripts/make_voices_irodori.py` が Voice caption（声の説明文）から候補を作り、高さなどを測って選んだ。候補は `work/voices-irodori/` に残り、`--pick T=1 Y=2` のように番号で選び直せる（以後の回の声が変わる）
 - `scripts/synthesize_irodori.py`: 参照音声をまねて、1発言ずつ読む（CUDA graph は、発言の長さが変わるたびに準備し直して遅くなるので切っている）。発言の間は少し揺らす。合成済みの発言は `work/i_*.wav` にキャッシュ
-- `daily.py` は合成のあいだ AivisSpeech Engine を止めて GPU のメモリを空け、終わったら起動し直す。失敗するか120分を超えたら AivisSpeech で作り直し、notes.md のクレジットも合わせて書き換える
+- `daily.py` は失敗するか120分を超えたら、AivisSpeech Engine を起動して作り直し（終わったら止める）、notes.md のクレジットも合わせて書き換える
 - `FUKABORI_TTS=aivis` で AivisSpeech、`FUKABORI_TTS=qwen` で Qwen3-TTS（2026-12-25〜27 の回で使った。`scripts/synthesize_qwen.py`、声は `config/voices/`）に切り替えられる
 
 ```bash
@@ -39,7 +39,7 @@ python3 scripts/synthesize.py episodes/2026-11-21
 - エンジン: `~/opt/aivisspeech/`（Linux 版 1.2.0）。CUDA 12 / cuDNN 9 は同じフォルダの venv に pip で入れ、`start.sh` が `LD_LIBRARY_PATH` に通す（sudo 不要）。
 - 声モデル（`.aivmx`）は `~/.local/share/AivisSpeech-Engine/Models/` に置く。リポジトリは公開なのでコミットしない。
 - systemd ユーザーユニット（`~/.config/systemd/user/`）:
-  - `aivisspeech.service`: エンジンを常に起動しておく
+  - `aivisspeech.service`: 予備のエンジン。ふだんは止めておき、`daily.py` が必要なときだけ起動する
   - `fukabori-daily.timer`: 毎朝 05:00 に `fukabori-daily.service` を動かす。PC が止まっていて逃した場合は、次に起動したときに動く
 - `scripts/daily.py`: `prompts/daily.md` を使って `claude -p` に台本を書かせる → 書式と字数を確かめる → 音声を作る → コミットして push。止まっても、再実行すれば続きから進む。ログは `logs/<日付>.log`。
 

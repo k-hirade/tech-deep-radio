@@ -59,7 +59,7 @@ def plausible(wav, sr, text):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("episode_dir")
-    ap.add_argument("--bitrate", default="48k")
+    ap.add_argument("--bitrate", default="96k")
     ap.add_argument("--batch", type=int, default=BATCH)
     args = ap.parse_args()
 
@@ -93,7 +93,7 @@ def main():
                 for attempt in range(TRIES):
                     results = rt.synthesize_batch([SamplingRequest(
                         text=v["tag"] + it[1], ref_wav=os.path.join(VOICES, f"{speaker}.wav"),
-                        style_caption=v["style"], t_schedule_mode="nonuniform",
+                        style_caption=v["style"],
                         # 発言の長さが変わるたびに準備し直すので、短い発言が続く台本ではかえって遅い
                         rf_cuda_graph=False,
                         seed=int(os.path.basename(it[2])[2:9], 16) + attempt) for it in pending])

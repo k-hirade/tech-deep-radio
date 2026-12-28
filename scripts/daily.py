@@ -156,7 +156,8 @@ ENGINES = {
 TTS_TIMEOUT = 120 * 60  # これを超えたら AivisSpeech で作り直す（実行全体の上限は4時間）
 CREDITS = {
     "irodori": "## クレジット\n- 音声合成: Irodori-TTS v5 Small（Aratako / MIT）\n"
-               "- タカミ・ユウの声: Irodori-TTS の Voice caption で作った声\n",
+               "- タカミの声: Irodori-TTS の Voice caption で作った声\n"
+               "- ユウの声: Irodori-TTS v5 Small の公式サンプル（design_3 / MIT）\n",
     "qwen": "## クレジット\n- 音声合成: Qwen3-TTS（Alibaba Qwen / Apache-2.0）\n"
             "- タカミ・ユウの声: Qwen3-TTS の VoiceDesign で作った声\n",
     "aivis": "## クレジット\n- 音声合成: AivisSpeech\n- 解説（タカミ）: 阿井田 茂（CV：古山キリヲ）\n"

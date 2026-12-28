@@ -24,7 +24,8 @@ python3 scripts/synthesize.py episodes/2026-11-21
 2026-12-28 の回から、[Irodori-TTS v5 Small](https://huggingface.co/Aratako/Irodori-TTS-v5-Small)（MIT）で合成する。
 
 - 環境: `~/opt/irodori-tts`（公式リポジトリを clone して `uv sync --extra cu128`）。モデルは `~/.cache/huggingface`
-- 声: `config/voices/irodori/T.wav`・`Y.wav` が2人の参照音声。`scripts/make_voices_irodori.py` が Voice caption（声の説明文）から候補を作り、高さなどを測って選んだ。候補は `work/voices-irodori/` に残り、`--pick T=1 Y=2` のように番号で選び直せる（以後の回の声が変わる）
+- 声: `config/voices/irodori/T.wav`・`Y.wav` が2人のお手本。タカミは Voice caption（声の説明文）で作った声、ユウはモデルの公式サンプル `design_3.wav`。お手本の雑音やこもりは合成結果にそのまま出るので、替えるときは `scripts/make_voices_irodori.py` の測定値（HNR・帯域）を見て、耳でも確かめる
+- mp3 は 96kbps（48kbps では 12kHz より上が消える）。1回分は約32MB
 - `scripts/synthesize_irodori.py`: 参照音声をまねて、1発言ずつ読む（CUDA graph は、発言の長さが変わるたびに準備し直して遅くなるので切っている）。発言の間は少し揺らす。合成済みの発言は `work/i_*.wav` にキャッシュ
 - `daily.py` は失敗するか120分を超えたら、AivisSpeech Engine を起動して作り直し（終わったら止める）、notes.md のクレジットも合わせて書き換える
 - `FUKABORI_TTS=aivis` で AivisSpeech、`FUKABORI_TTS=qwen` で Qwen3-TTS（2026-12-25〜27 の回で使った。`scripts/synthesize_qwen.py`、声は `config/voices/`）に切り替えられる
@@ -70,7 +71,8 @@ journalctl --user -u aivisspeech -f                    # エンジンのログ
 - 音声合成: AivisSpeech
 2026-12-28 からの回（Irodori-TTS）:
 - 音声合成: Irodori-TTS v5 Small（Aratako / MIT）
-- タカミ・ユウの声: Irodori-TTS の Voice caption で作った声
+- タカミの声: Irodori-TTS の Voice caption で作った声
+- ユウの声: 2026-12-28 の回は Voice caption で作った声、2026-12-29 からは Irodori-TTS v5 Small の公式サンプル（design_3 / MIT）
 
 2026-12-25〜27 の回（Qwen3-TTS）:
 - 音声合成: Qwen3-TTS（Alibaba Qwen / Apache-2.0）
